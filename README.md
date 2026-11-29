@@ -125,11 +125,13 @@ tailscale-helper
 
 ### 自动更新流程
 
-1. 每天 4:00-6:00 随机时间检查新版本
+1. 启用自动更新时，每天 4:00-6:00 随机时间检查新版本
 2. 对比本地版本与远程最新版本
 3. 发现新版本后自动下载并安装
 4. 更新完成后自动重启 Tailscale 服务
 5. 根据配置发送成功或失败通知
+
+服务启动时只恢复已经记录的版本。关闭自动更新后，仍可用管理菜单 `7` 手动更新，或用 `10` 查看远程最新版。最新版本查询在设备上缓存 5 分钟，限流时按服务端指示的时间暂停查询。
 
 系统会自动创建以下定时任务：
 
@@ -138,7 +140,7 @@ tailscale-helper
 $RANDOM_MIN $RANDOM_HOUR * * * /etc/tailscale/test_mirrors.sh
 
 # 自动更新任务（4:00-6:00 随机时间）
-$UPDATE_MIN $UPDATE_HOUR * * * /etc/tailscale/autoupdate.sh
+$UPDATE_MIN $UPDATE_HOUR * * * /etc/tailscale/autoupdate.sh >> /tmp/tailscale_update.log 2>&1
 ```
 
 查看当前定时任务：

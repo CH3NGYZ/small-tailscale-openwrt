@@ -177,12 +177,12 @@ case "$PKG_MGR" in
             SKIP_OPENSSL=0
         fi
 
-        REQUIRED_PACKAGES="ca-bundle kmod-tun coreutils-timeout coreutils-nohup curl"
+        REQUIRED_PACKAGES="ca-bundle kmod-tun coreutils-timeout coreutils-nohup curl flock"
         [ "$SKIP_OPENSSL" -eq 0 ] && REQUIRED_PACKAGES="libustream-openssl $REQUIRED_PACKAGES"
         OPTIONAL_PACKAGES="jq"
         ;;
     apk)
-        REQUIRED_PACKAGES="ca-certificates curl coreutils-timeout coreutils-nohup"
+        REQUIRED_PACKAGES="ca-certificates curl coreutils-timeout coreutils-nohup flock"
         OPTIONAL_PACKAGES="jq"
         ;;
     *)
@@ -248,7 +248,7 @@ fi
 sync_time || true
 
 # 最终检查关键命令
-for cmd in timeout nohup tar; do
+for cmd in timeout nohup tar flock; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
         log_error "❌  未检测到 $cmd 命令，请安装后重新执行脚本"
         exit 1

@@ -2,7 +2,7 @@
 
 set -o pipefail
 
-SCRIPT_VERSION="v1.2.3"
+SCRIPT_VERSION="v1.2.4"
 
 # 检查并引入 /etc/tailscale/tools.sh 文件
 [ -f /etc/tailscale/tools.sh ] && . /etc/tailscale/tools.sh
@@ -185,7 +185,7 @@ handle_choice() {
             read _
             ;;
         7)
-            $CONFIG_DIR/autoupdate.sh
+            "$CONFIG_DIR/autoupdate.sh" --manual
             log_info "✅  请按回车继续..." 1
             read _
             ;;
@@ -204,7 +204,9 @@ handle_choice() {
             read _
             ;;
         10)
-            log_info "$($CONFIG_DIR/fetch_and_install.sh --dry-run)"
+            if latest_version=$("$CONFIG_DIR/fetch_and_install.sh" --dry-run); then
+                log_info "📦  最新 Tailscale 版本: $latest_version"
+            fi
             log_info "✅  请按回车继续..." 1
             read _
             ;;

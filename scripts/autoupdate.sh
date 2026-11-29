@@ -1,117 +1,67 @@
 #!/bin/sh
 
-[ -f /etc/tailscale/tools.sh ] && . /etc/tailscale/tools.sh
+. /etc/tailscale/tools.sh || exit 1
+safe_source "$INST_CONF" || exit 1
 
-# 默认变量
-MODE=""
-ARCH=""
-current=""
-remote=""
-# 加载安装配置
-safe_source "$INST_CONF"
+case "$#:${1:-}" in
+    0:) [ "$AUTO_UPDATE" = "true" ] || exit 0 ;;
+    1:--manual|1:--restore) ;;
+    *) log_error "❌  用法：$0 [--manual|--restore]" >&2; exit 1 ;;
+esac
 
-[ -z "$MODE" ] && log_error "❌  缺少 MODE 配置" && exit 1
-ensure_arch || exit 1
-[ -z "$current" ] && current="latest"
+binary_path=$(tailscaled_path "$MODE") || exit 1
+(umask 077; mkdir -p "$RUNTIME_DIR") || exit 1
+exec 8>"$RUNTIME_DIR/update.lock" || exit 1
+if [ "${1:-}" = "--restore" ]; then
+    if ! flock -w 75 8; then
+        log_error "❌  等待 Tailscale 安装任务超时" >&2
+        exit 1
+    fi
+elif ! flock -n 8; then
+    log_info "⏳  另一个 Tailscale 更新任务正在运行"
+    exit 0
+fi
 
-[ "$AUTO_UPDATE" = "true" ] && auto_update_enabled=1 || auto_update_enabled=0
-
-# 查询远程最新版本
-remote=$("$CONFIG_DIR/fetch_and_install.sh" --dry-run)
-
-# 本地记录的版本
 recorded=""
-[ -f "$VERSION_FILE" ] && recorded=$(cat "$VERSION_FILE")
+[ ! -s "$VERSION_FILE" ] || recorded=$(cat "$VERSION_FILE")
 
-# local 模式逻辑
-if [ "$MODE" = "local" ]; then
-  if [ "$AUTO_UPDATE" = "true" ]; then
-    if [ "$remote" = "$recorded" ]; then
-      log_info "✅  本地已是最新版 $remote, 无需更新"
-      exit 0
-    fi
-
-    if "$CONFIG_DIR/fetch_and_install.sh" --version="$remote" --mode="local" --mirror-list="$VALID_MIRRORS"; then
-      echo "$remote" > "$VERSION_FILE"
-      log_info "✅  更新成功至版本 $remote"
-      log_info "🛠️  重启以应用最新版..."
-      /etc/init.d/tailscale restart || { log_error "❌  重启服务失败, 将启动服务"; /etc/init.d/tailscale start >/dev/null 2>&1 & }
-      # 如果启用更新通知，发送通知
-      if should_notify "update"; then
-        send_notify "✅  Tailscale 已更新" "版本更新至 $remote"
-      fi
+if [ "${1:-}" = "--restore" ]; then
+    [ ! -x "$binary_path" ] || exit 0
+    if is_release_version "$recorded"; then
+        target_version="$recorded"
+    elif is_release_version "$VERSION"; then
+        target_version="$VERSION"
     else
-      log_error "❌  更新失败"
-      # 如果启用紧急通知，发送通知
-      if should_notify "emergency"; then
-        send_notify "❌  Tailscale 更新失败" "版本更新失败，请检查日志"
-      fi
-      exit 1
-    fi
-  else
-    if [ ! -x "/usr/local/bin/tailscaled" ]; then
-      log_info "⚙️  未检测到 tailscaled，尝试安装默认版本 $current..."
-      if "$CONFIG_DIR/fetch_and_install.sh" --version="$current" --mode="local" --mirror-list="$VALID_MIRRORS"; then
-        echo "$current" > "$VERSION_FILE"
-      else
-        log_error "❌  安装失败"
-        # 如果启用紧急通知，发送通知
-        if should_notify "emergency"; then
-          send_notify "❌  Tailscale 安装失败" "默认版本 $current 安装失败" ""
-        fi
+        log_error "❌  未记录可恢复的版本，请用菜单重新安装 Tailscale" >&2
         exit 1
-      fi
-    else
-      log_info "✅  自动更新已关闭, 本地已存在 tailscaled, 跳过安装"
     fi
-  fi
+    log_info "⚙️  正在恢复 Tailscale $target_version"
+    exec "$CONFIG_DIR/fetch_and_install.sh" --version="$target_version" --mode="$MODE" --mirror-list="$VALID_MIRRORS"
+fi
 
-elif [ "$MODE" = "tmp" ]; then
-  version_to_use="$([ "$current" = "latest" ] && echo "$remote" || echo "$current")"
+if ! target_version=$("$CONFIG_DIR/fetch_and_install.sh" --dry-run); then
+    log_error "❌  获取最新版本失败，已跳过更新" >&2
+    exit 1
+fi
+if [ "$target_version" = "$recorded" ] && [ -x "$binary_path" ]; then
+    log_info "✅  本地已是最新版 $target_version，无需更新"
+    exit 0
+fi
 
-
-  if [ "$AUTO_UPDATE" = "true" ]; then
-    # 如果启用自动更新，且版本与本地记录不一致，才进行更新
-    if [ "$version_to_use" != "$recorded" ]; then
-      # 开机和第一次安装时
-      log_info "🌐  检测到新版本 $version_to_use, 开始更新..."
-      if "$CONFIG_DIR/fetch_and_install.sh" --version="$version_to_use" --mode="tmp" --mirror-list="$VALID_MIRRORS"; then
-        echo "$version_to_use" > "$VERSION_FILE"
-        log_info "✅  更新成功至版本 $version_to_use"
-        log_info "🛠️  重启以应用最新版..."
-        /etc/init.d/tailscale restart || { log_error "❌  重启服务失败, 将启动服务"; /etc/init.d/tailscale start >/dev/null 2>&1 & }
-
-        # 发送更新通知
-        if should_notify "update"; then
-          send_notify "✅  Tailscale TMP 模式已更新" "版本更新至 $version_to_use"
-        fi
-      else
-        log_error "❌  TMP 更新失败"
-        # 发送紧急通知
-        if should_notify "emergency"; then
-          send_notify "❌  Tailscale TMP 更新失败" "版本更新失败，请检查日志"
-        fi
-        exit 1
-      fi
-    else
-      log_info "✅  TMP 当前版本 $version_to_use 已是最新"
+if ! "$CONFIG_DIR/fetch_and_install.sh" --version="$target_version" --mode="$MODE" --mirror-list="$VALID_MIRRORS"; then
+    log_error "❌  更新 Tailscale $target_version 失败" >&2
+    if should_notify "emergency"; then
+        send_notify "❌  Tailscale 更新失败" "无法安装 $target_version，请检查日志"
     fi
-  else
-    # 如果不启用自动更新，先检测文件是否存在, 文件存在则直接跳过, (第一次安装) 文件不存在则使用指定版本进行安装 (开机时)
-    if [ ! -x "/tmp/tailscaled" ]; then
-      log_info "⚙️  不启用自动更新, TMP 模式不存在 tailscaled, 安装指定版本 $recorded..."
-      if "$CONFIG_DIR/fetch_and_install.sh" --version="$recorded" --mode="tmp" --mirror-list="$VALID_MIRRORS"; then
-        echo "$recorded" > "$VERSION_FILE"
-      else
-        log_error "❌  TMP 安装失败"
-        # 发送紧急通知
-        if should_notify "emergency"; then
-          send_notify "❌  Tailscale TMP 安装失败" "指定版本 $version_to_use 安装失败"
-        fi
-        exit 1
-      fi
-    else
-      log_info "⚙️  不启用自动更新, TMP 模式已存在 tailscaled, 跳过安装"
-    fi
-  fi
+    exit 1
+fi
+
+log_info "🛠️  已安装 Tailscale $target_version，正在重启服务..."
+exec 8>&-
+if ! /etc/init.d/tailscale restart; then
+    log_error "❌  已安装 $target_version，但 Tailscale 服务重启失败" >&2
+    exit 1
+fi
+if should_notify "update"; then
+    send_notify "✅  Tailscale 已更新" "版本更新至 $target_version"
 fi

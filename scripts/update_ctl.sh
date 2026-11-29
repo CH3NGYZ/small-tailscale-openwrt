@@ -6,7 +6,6 @@
 if [ $# -eq 0 ]; then
     log_info "🔄  当前自动更新状态: $AUTO_UPDATE"
     log_info "📮  当前 Tailscale 版本: $(cat "$VERSION_FILE" 2>/dev/null || log_info "未知")"
-    log_info "♻️  最新 Tailscale 版本: $("$CONFIG_DIR/fetch_and_install.sh" --dry-run)"
     log_info "🎛️  请选择操作:"
     log_info "       1). 启用自动更新 🟢"
     log_info "       2). 禁用自动更新 🔴"

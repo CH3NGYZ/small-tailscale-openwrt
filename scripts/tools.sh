@@ -1,6 +1,7 @@
 #!/bin/sh
 # /etc/tailscale/tools.sh
 CONFIG_DIR="/etc/tailscale"
+RUNTIME_DIR="/var/run/tailscale-helper"
 mkdir -p "$CONFIG_DIR"
 LOG_FILE="/var/log/tailscale_install.log"
 VERSION_FILE="$CONFIG_DIR/current_version"
@@ -73,6 +74,18 @@ ensure_arch() {
     ARCH="$(detect_arch)" || return 1
 }
 
+tailscaled_path() {
+    case "$1" in
+        local) echo /usr/local/bin/tailscaled ;;
+        tmp) echo /tmp/tailscaled ;;
+        *) log_error "❌  无效的安装模式: $1" >&2; return 1 ;;
+    esac
+}
+
+is_release_version() {
+    printf '%s\n' "$1" | awk '/^v?[0-9]+\.[0-9]+\.[0-9]+$/ { valid = 1 } END { exit !(NR == 1 && valid) }'
+}
+
 # GitHub 代理模式配置
 set_direct_mode() {
     CUSTOM_RELEASE_PROXY="https://github.com"
@@ -124,6 +137,10 @@ webget() {
     # $4 禁止重定向: rediroff
     local outfile="$1"
     local url="$2"
+    local response_headers="${5:-}"
+    local http_code
+    WEBGET_HTTP_CODE=""
+    WEBGET_EXIT_CODE=0
 
     local ua="Tailscale-Helper"
 
@@ -137,12 +154,15 @@ webget() {
 
     # ----  优先使用 curl ----
     if command -v curl >/dev/null 2>&1; then
-        http_code=$(timeout "$TIME_OUT" curl $quiet $redirect \
+        http_code=$(timeout "$TIME_OUT" curl -q $quiet $redirect \
             -A "$ua" \
+            -D "${response_headers:-/dev/null}" \
             -w "%{http_code}" \
             -o "$outfile" \
-            "$url" 2>/dev/null)
+            "$url" 2>/dev/null) || WEBGET_EXIT_CODE=$?
 
+        WEBGET_HTTP_CODE="$http_code"
+        [ "$WEBGET_EXIT_CODE" -eq 0 ] || return 1
         case "$http_code" in 2*) return 0 ;; *) return 1 ;; esac
     fi
 
@@ -155,20 +175,23 @@ webget() {
         [ "$4" = "rediroff" ] && r="--max-redirect=0"
 
         # wget 不直接返回 HTTP 状态码，需要解析 headers
-        headers=$(mktemp)
-        timeout "$TIME_OUT" wget $q $r \
+        local headers="$response_headers"
+        [ -n "$headers" ] || headers=$(mktemp) || return 1
+        timeout "$TIME_OUT" wget $q $r -t 1 \
             --server-response --no-check-certificate \
             --header="User-Agent: $ua" \
-            -O "$outfile" "$url" 2>"$headers"
+            -O "$outfile" "$url" 2>"$headers" || WEBGET_EXIT_CODE=$?
 
         # 提取最后的 HTTP 状态码
         http_code=$(grep -oE 'HTTP/[0-9\.]+ [0-9]+' "$headers" | tail -n1 | awk '{print $2}')
-        rm -f "$headers"
+        [ -n "$response_headers" ] || rm -f "$headers"
+        WEBGET_HTTP_CODE="$http_code"
 
+        [ "$WEBGET_EXIT_CODE" -eq 0 ] || return 1
         case "$http_code" in 2*) return 0 ;; *) return 1 ;; esac
     fi
 
-    log_error "❌ curl 和 wget 都不存在"
+    log_error "❌ curl 和 wget 都不存在" >&2
     return 1
 }
 

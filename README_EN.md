@@ -265,11 +265,13 @@ PUSHPLUS_TOKEN=""
 
 ### How It Works
 
-1. **Scheduled Detection**: Checks for new versions at random time between 4-6 AM daily
+1. **Scheduled Detection**: Checks for new versions at a random time between 4–6 AM daily when auto-update is enabled
 2. **Version Comparison**: Compares local version with remote latest version
 3. **Automatic Update**: If new version available, automatically downloads and installs
 4. **Service Restart**: Automatically restarts Tailscale service after update
 5. **Push Notification**: Sends update success or failure notification based on configuration
+
+Service startup restores the recorded version when the binary is missing. With auto-update disabled, menu option `7` still runs a manual update and option `10` checks the latest version. The device caches successful version lookups for five minutes and pauses queries when the server signals a rate limit.
 
 ### Scheduled Tasks
 
@@ -280,7 +282,7 @@ The system automatically configures two scheduled tasks:
 $RANDOM_MIN $RANDOM_HOUR * * * /etc/tailscale/test_mirrors.sh
 
 # Auto-update task (random time between 4-6 AM)
-$UPDATE_MIN $UPDATE_HOUR * * * /etc/tailscale/autoupdate.sh
+$UPDATE_MIN $UPDATE_HOUR * * * /etc/tailscale/autoupdate.sh >> /tmp/tailscale_update.log 2>&1
 ```
 
 View scheduled tasks:

@@ -51,7 +51,7 @@ fi
 
 # 添加自动更新任务
 log_info "⏰  添加自动更新任务..."
-echo "$UPDATE_MIN $UPDATE_HOUR * * * $CONFIG_DIR/autoupdate.sh" >> /etc/crontabs/root || { log_error "❌  添加自动更新任务失败"; exit 1; }
+echo "$UPDATE_MIN $UPDATE_HOUR * * * $CONFIG_DIR/autoupdate.sh >> /tmp/tailscale_update.log 2>&1" >> /etc/crontabs/root || { log_error "❌  添加自动更新任务失败"; exit 1; }
 log_info "⏰  自动更新任务运行时间已设定为 $UPDATE_HOUR 点 $UPDATE_MIN 分"
 
 # 重启cron服务
