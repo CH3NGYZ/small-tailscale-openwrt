@@ -271,7 +271,7 @@ PUSHPLUS_TOKEN=""
 4. **Service Restart**: Automatically restarts Tailscale service after update
 5. **Push Notification**: Sends update success or failure notification based on configuration
 
-Service startup restores the recorded version when the binary is missing. With auto-update disabled, menu option `7` still runs a manual update and option `10` checks the latest version. The device caches successful version lookups for five minutes and pauses queries when the server signals a rate limit.
+Service startup restores the recorded version when the binary is missing. With auto-update disabled, menu option `7` still runs a manual update and option `10` checks the latest version. The device caches successful version lookups for five minutes. If the first request returns HTTP `403` or `429`, the device waits 30 seconds and retries once. A second failure ends the lookup. If the server requests a longer wait, the device ends the current lookup and pauses queries until the server's deadline.
 
 ### Scheduled Tasks
 

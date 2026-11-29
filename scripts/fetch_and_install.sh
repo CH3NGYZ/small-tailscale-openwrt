@@ -48,11 +48,11 @@ get_latest_version() (
     umask 077
     local api_url="${CUSTOM_API_PROXY}/${GITHUB_API_LATEST_RELEASE_URL_SUFFIX}"
     local cache="$RUNTIME_DIR/latest-${GITHUB_DIRECT:-false}"
-    local temp_dir expires cached_version now version retry_at attempt=1
+    local temp_dir expires cached_version now version retry_at attempt=1 rate_limit_delay=30
 
     mkdir -p "$RUNTIME_DIR" || return 1
     exec 9>"$cache.lock" || return 1
-    if ! flock -w 75 9; then
+    if ! flock -w "$((2 * TIME_OUT + rate_limit_delay + 15))" 9; then
         log_error "❌  等待最新版本查询超时" >&2
         return 1
     fi
@@ -93,7 +93,16 @@ get_latest_version() (
         now=$(date +%s)
         retry_at=$(latest_retry_at "$temp_dir/headers" "$now")
         log_warn "⚠️  查询最新版本失败（HTTP ${WEBGET_HTTP_CODE:-未知}，下载退出码 $WEBGET_EXIT_CODE）" >&2
-        if [ -n "$retry_at" ] || [ "$WEBGET_HTTP_CODE" = 429 ]; then
+        if [ "$WEBGET_HTTP_CODE" = 403 ] || [ "$WEBGET_HTTP_CODE" = 429 ]; then
+            if [ "$attempt" -eq 1 ] && [ "${retry_at:-0}" -le "$((now + rate_limit_delay))" ]; then
+                log_warn "⚠️  ${rate_limit_delay} 秒后重试最新版本查询一次" >&2
+                attempt=2
+                sleep "$rate_limit_delay"
+                continue
+            fi
+            retry_at=${retry_at:-$((now + 300))}
+        fi
+        if [ -n "$retry_at" ]; then
             [ "${retry_at:-0}" -gt "$now" ] || retry_at=$((now + 300))
             break
         fi
