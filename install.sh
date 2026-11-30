@@ -29,8 +29,8 @@ SCRIPTS_TGZ_URL_SUFFIX="CH3NGYZ/small-tailscale-openwrt/raw/refs/heads/main/tail
 PRETEST_MIRRORS_SH_URL_SUFFIX="CH3NGYZ/small-tailscale-openwrt/raw/refs/heads/main/pretest_mirrors.sh"
 
 # 预先计算的校验和（由 GitHub Actions 自动回填）
-EXPECTED_CHECKSUM_SHA256="bde5bc05ce1a6e109f79f944d035830eb45fd631ac98e9c582bd6c680df41f82"
-EXPECTED_CHECKSUM_MD5="cbdc179d76b953f9791de060902baea2"
+EXPECTED_CHECKSUM_SHA256="caa86fe338b17bbc2aff1f58efbf47c192f76027b0f89412050dd68dda65c8f5"
+EXPECTED_CHECKSUM_MD5="70d34dfc0b0c8e5ee355d21b15ab0944"
 
 # -------------------- 日志 --------------------
 log_info() {
